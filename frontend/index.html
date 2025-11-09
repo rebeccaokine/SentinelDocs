@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SentinelDocs | Secure Upload</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>SentinelDocs</h1>
+      <p class="subtitle">Secure Cloud Document Vault</p>
+    </header>
+
+    <main>
+      <div class="upload-card" id="dropZone">
+        <input type="file" id="fileInput" hidden />
+        <div class="upload-area" id="uploadArea">
+          <svg xmlns="http://www.w3.org/2000/svg" class="upload-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M12 16V4m0 0l-4 4m4-4l4 4M4 20h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <p>Drag & drop or <span class="browse">browse</span> to upload</p>
+        </div>
+
+        <button id="uploadBtn" class="btn">Upload File</button>
+
+        <div class="progress-container">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+
+        <p id="status" class="status-text"></p>
+      </div>
+    </main>
+
+    <footer>
+      <p>Powered by AWS • Built with ❤️ by Rebecca Okine</p>
+    </footer>
+  </div>
+
+  <script src="env.js"></script>
+  <script>
+    const API_URL = window.env?.API_URL || "";
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const progressBar = document.getElementById("progressBar");
+    const status = document.getElementById("status");
+
+    let selectedFile = null;
+
+    // Drag & drop handlers
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      selectedFile = e.dataTransfer.files[0];
+      showFileName();
+    });
+
+    fileInput.addEventListener("change", (e) => {
+      selectedFile = e.target.files[0];
+      showFileName();
+    });
+
+    function showFileName() {
+      if (selectedFile) {
+        dropZone.querySelector("p").innerHTML = `<strong>${selectedFile.name}</strong> ready to upload`;
+      }
+    }
+
+    uploadBtn.addEventListener("click", async () => {
+      if (!selectedFile) {
+        status.textContent = "Please select a file.";
+        return;
+      }
+
+      try {
+        status.textContent = "Requesting upload URL...";
+        progressBar.style.width = "0%";
+
+        const qs = new URLSearchParams({
+          filename: selectedFile.name,
+          content_type: selectedFile.type || "application/octet-stream",
+        }).toString();
+
+        const presign = await fetch(`${API_URL}/presign?${qs}`);
+        const { upload_url, content_type } = await presign.json();
+
+        const xhr = new XMLHttpRequest();
+        xhr.open("PUT", upload_url);
+        xhr.setRequestHeader("Content-Type", content_type || selectedFile.type);
+
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            const percent = Math.round((e.loaded / e.total) * 100);
+            progressBar.style.width = percent + "%";
+          }
+        };
+
+        xhr.onload = () => {
+          if (xhr.status === 200) {
+            status.textContent = "File uploaded successfully.";
+            progressBar.style.width = "100%";
+          } else {
+            status.textContent = "Upload failed. Check console for details.";
+            console.error(xhr.responseText);
+          }
+        };
+
+        xhr.onerror = () => {
+          status.textContent = "Network error.";
+        };
+
+        xhr.send(selectedFile);
+      } catch (err) {
+        console.error(err);
+        status.textContent = "Error: " + err.message;
+      }
+    });
+  </script>
+</body>
+</html>
