@@ -1,0 +1,12 @@
+dist/
+build/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+env.js
+
+terraform.tfstate
+terraform.tfstate.backup
+.terraform.lock.hcl
